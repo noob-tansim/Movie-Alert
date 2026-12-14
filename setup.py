@@ -1,6 +1,7 @@
 """
 One-time setup for the PC copy: saves the address alerts go to, then sends a test.
-No password needed: emails are sent by ntfy.sh's free email forwarding.
+No password needed: emails are sent by FormSubmit.co (click its one-time
+'Activate Form' email the first time).
 
 Run:  python C:\\cinema-alert\\setup.py
 """
@@ -32,5 +33,5 @@ print("subscribe to a hard-to-guess name (e.g. doomsday-alert-7f3k9q) and enter 
 topic = ask("ntfy topic (Enter to skip)", "NTFY_TOPIC")
 
 ENV.write_text(f"ALERT_EMAIL={email}\nNTFY_TOPIC={topic}\n", encoding="utf-8")
-print(f"\nSaved to {ENV}. Sending a test alert (check Spam if it isn't in your inbox)...")
+print(f"\nSaved to {ENV}. Sending a test alert. The first time, FormSubmit emails you an 'Activate Form' link: click it, then run this again.")
 sys.exit(subprocess.call([sys.executable, str(HERE / "watcher.py"), "--test"]))

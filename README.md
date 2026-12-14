@@ -1,7 +1,10 @@
 # Cinema Alert
 
-Emails you when ticket booking opens. Only your email address is needed, no password: emails are sent by
-ntfy.sh's free email forwarding. Optional loud phone alerts come through the ntfy app.
+Emails you when ticket booking opens. Only your email address is needed, no password:
+- **FormSubmit.co** emails the alert to your address (click its one-time "Activate Form" email first).
+- On GitHub, the run also **opens an issue that @mentions you**, so GitHub itself emails you (and pushes to the GitHub app),
+  and the run **fails on purpose**, which makes GitHub email you again.
+- Optional loud phone alerts through the free ntfy app (`NTFY_TOPIC`).
 Runs on GitHub Actions every ~5 min (even when this PC is off), plus every 3 min on this PC while it's on.
 
 **Watches, every 3 minutes**
@@ -28,6 +31,6 @@ As a backup, the GitHub run deliberately fails when tickets open, so GitHub also
 ```
 The slug is the last part of the movie's URL on starcineplex.com.
 
-**Alerts:** check Spam the first time (sender ntfy@ntfy.sh) and mark it "Not spam". One email when a source opens, then up to 3 reminders 15 minutes apart. You also get a daily "still watching" email after 10:00 so silence never means the watcher is broken, and a warning if a site can't be read 10 times in a row.
+**Alerts:** check Spam the first time and mark the email "Not spam". One email when a source opens, then up to 3 reminders 15 minutes apart. You also get a daily "still watching" email after 10:00 so silence never means the watcher is broken, and a warning if a site can't be read 10 times in a row.
 
 **Limits:** the PC copy runs only while this PC is on; the GitHub copy runs anyway, but GitHub's free timer can be 10–30 min late at busy times. It doesn't watch Facebook (that needs a login and Facebook blocks automated reading), so turn on "All posts" notifications for facebook.com/grvcineplex yourself.

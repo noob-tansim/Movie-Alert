@@ -14,6 +14,11 @@ concurrency:
   group: cinema-alert
   cancel-in-progress: false
 
+permissions:
+  contents: read
+  issues: write     # to open an alert issue that @mentions you -> GitHub emails you
+  actions: write    # to save watcher state between runs
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -49,7 +54,13 @@ jobs:
 
       - name: Send test alert
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.test }}
-        run: python watcher.py --test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python watcher.py --test || true
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "TEST: cinema alerts are working" \
+            --body "@${{ github.repository_owner }} this is a test. When tickets open you'll get an issue like this (and an email). You can close this one."
 
       - name: Check cinemas
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.test) }}
@@ -62,9 +73,21 @@ jobs:
           path: state.json
           key: state-${{ github.run_id }}
 
-      # Backup alert: a failed run makes GitHub email the account owner.
+      # When tickets open: an issue that @mentions you (GitHub emails + app push),
+      # then a failed run (GitHub emails failed runs too).
       - name: TICKETS OPEN - go book now
         if: ${{ hashFiles('alert.flag') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          {
+            echo "@${{ github.repository_owner }} **Tickets look OPEN - book now!**"
+            echo
+            sed 's/^/- /' alert.flag
+            echo
+            echo "- GRV Cineplex: https://www.grvcineplex.com/"
+            echo "- Star Cineplex: https://starcineplex.com/showtimes"
+          } > issue.md
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "TICKETS OPEN: $(head -1 alert.flag | cut -c1-90)" --body-file issue.md || true
           while read -r line; do echo "::error title=TICKETS OPEN::$line"; done < alert.flag
           exit 1

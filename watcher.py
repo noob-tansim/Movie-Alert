@@ -2,8 +2,9 @@
 Cinema ticket-release watcher.
 
 Checks GRV Cineplex and Star Cineplex for the movies in config.json and
-emails you (via ntfy.sh email forwarding - only your address is needed, no
-password) and optionally pushes to your phone the moment booking opens.
+emails you (via FormSubmit - only your address is needed, no password) and
+optionally pushes to your phone (ntfy app) the moment booking opens. On GitHub,
+the workflow also opens an issue that @mentions you, so GitHub emails you too.
 
 Run modes:
   python watcher.py              one check (this is what Task Scheduler runs)
@@ -218,50 +219,58 @@ CHECKS = {"grv_cineplex": check_grv, "star_cineplex": check_star}
 
 
 # ------------------------------------------------------------- notifications
-NTFY_SERVER = "https://ntfy.sh"
-
-
-def _ntfy_post(topic, title, body, url=None, urgent=True, email=None):
-    headers = {"Title": title.encode("ascii", "ignore").decode().strip() or "Cinema alert",
-               "Priority": "urgent" if urgent else "default",
-               "Tags": "movie_camera,rotating_light" if urgent else "movie_camera"}
-    if url:
-        headers["Click"] = url
-    if email:
-        headers["Email"] = email
-    req = urllib.request.Request(f"{NTFY_SERVER}/{topic}", data=body.encode("utf-8"), headers=headers)
-    for attempt in range(3):
+def _post(url, data, headers, tries=3, timeout=40):
+    req = urllib.request.Request(url, data=data, headers={"User-Agent": UA, **headers})
+    for attempt in range(tries):
         try:
-            urllib.request.urlopen(req, timeout=30).read()
-            return
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read().decode("utf-8", "replace")
         except Exception:
-            if attempt == 2:
+            if attempt == tries - 1:
                 raise
             time.sleep(5)
 
 
+def send_email(addr, subject, body):
+    """Email via FormSubmit.co: only the address is needed (no password/account).
+    The very first message triggers a one-time 'Activate Form' email to the address."""
+    payload = json.dumps({"_subject": subject, "_template": "box", "message": body}).encode()
+    resp = _post(f"https://formsubmit.co/ajax/{addr}", payload, {
+        "Content-Type": "application/json", "Accept": "application/json",
+        "Origin": "https://github.com", "Referer": "https://github.com/noob-tansim/Movie-Alert"})
+    data = json.loads(resp)
+    if str(data.get("success")).lower() != "true":
+        raise RuntimeError(data.get("message", resp[:200]))
+
+
+def send_push(topic, title, body, url=None, urgent=True):
+    """Phone push through the free ntfy app (subscribe to the same topic)."""
+    headers = {"Title": title.encode("ascii", "ignore").decode().strip() or "Cinema alert",
+               "Priority": "urgent" if urgent else "default", "Tags": "movie_camera"}
+    if url:
+        headers["Click"] = url
+    _post(f"https://ntfy.sh/{topic}", body.encode("utf-8"), headers)
+
+
 def notify(env, subject, body, url=None, urgent=True):
-    """Email via ntfy.sh's free email forwarding (no password needed), plus an
-    optional phone push if NTFY_TOPIC is set. Returns True if anything was delivered."""
+    """Returns True if at least one channel delivered."""
     subject = f"{subject} [{env.get('WATCHER_LABEL', 'PC')}]"
     emails = [a.strip() for a in env.get("ALERT_EMAIL", "").split(",") if a.strip()]
-    push_topic = env.get("NTFY_TOPIC")
-    ok = False
-    if not emails and not push_topic:
+    topic = env.get("NTFY_TOPIC")
+    if not emails and not topic:
         log("NOT SENT: no ALERT_EMAIL configured (run setup.py)")
         return False
+    ok = False
     for addr in emails:
         try:
-            # Email-only messages go to a random throwaway topic so nobody else sees them.
-            topic = push_topic or f"cinema-alert-{os.urandom(8).hex()}"
-            _ntfy_post(topic, subject, body, url, urgent, email=addr)
+            send_email(addr, subject, body)
             ok = True
             log(f"EMAIL sent to {addr[:3]}***: {subject}")
         except Exception as e:
             log(f"EMAIL FAILED: {e}")
-    if push_topic and not emails:
+    if topic:
         try:
-            _ntfy_post(push_topic, subject, body, url, urgent)
+            send_push(topic, subject, body, url, urgent)
             ok = True
             log("PHONE PUSH sent")
         except Exception as e:
