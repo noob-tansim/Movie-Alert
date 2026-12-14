@@ -11,7 +11,8 @@ on:
         default: false
 
 concurrency:
-  group: cinema-alert
+  # Checks run one at a time; a test run never waits behind a check.
+  group: cinema-alert-${{ (github.event_name == 'workflow_dispatch' && inputs.test) && 'test' || 'check' }}
   cancel-in-progress: false
 
 permissions:
@@ -63,7 +64,8 @@ jobs:
         run: python watcher.py --loop 12
 
       - name: Save watcher state
-        if: ${{ always() && hashFiles('state.json') != '' }}
+        # Test runs don't save, so they can't overwrite a newer state with an older copy.
+        if: ${{ always() && hashFiles('state.json') != '' && !(github.event_name == 'workflow_dispatch' && inputs.test) }}
         uses: actions/cache/save@v4
         with:
           path: state.json
