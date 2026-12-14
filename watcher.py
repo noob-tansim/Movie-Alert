@@ -2,7 +2,8 @@
 Cinema ticket-release watcher.
 
 Checks GRV Cineplex and Star Cineplex for the movies in config.json and
-sends an email (Gmail) + optional ntfy phone push the moment booking opens.
+emails you (via ntfy.sh email forwarding - only your address is needed, no
+password) and optionally pushes to your phone the moment booking opens.
 
 Run modes:
   python watcher.py              one check (this is what Task Scheduler runs)
@@ -12,13 +13,11 @@ Run modes:
 import json
 import os
 import re
-import smtplib
 import sys
 import time
 import traceback
 import urllib.request
 from datetime import datetime
-from email.message import EmailMessage
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -27,6 +26,7 @@ ENV = HERE / ".env"
 STATE = HERE / "state.json"
 LOG = HERE / "watcher.log"
 LOCK = HERE / ".lock"
+FLAG = HERE / "alert.flag"   # tells GitHub Actions to fail the run -> GitHub emails you too
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
 
@@ -59,7 +59,7 @@ def load_env():
                 k, v = raw.split("=", 1)
                 env[k.strip()] = v.strip()
     # Environment variables (e.g. GitHub Actions secrets) override the .env file.
-    keys = ("GMAIL_ADDRESS", "GMAIL_APP_PASSWORD", "ALERT_TO", "NTFY_TOPIC", "WATCHER_LABEL")
+    keys = ("ALERT_EMAIL", "NTFY_TOPIC", "WATCHER_LABEL")
     env.update({k: os.environ[k] for k in keys if os.environ.get(k)})
     return env
 
@@ -218,52 +218,54 @@ CHECKS = {"grv_cineplex": check_grv, "star_cineplex": check_star}
 
 
 # ------------------------------------------------------------- notifications
-def send_email(env, subject, body):
-    user, pwd = env.get("GMAIL_ADDRESS"), env.get("GMAIL_APP_PASSWORD", "").replace(" ", "")
-    to = [a.strip() for a in env.get("ALERT_TO", user or "").split(",") if a.strip()]
-    if not (user and pwd and to):
-        raise RuntimeError("email not configured (run setup.py)")
-    msg = EmailMessage()
-    msg["From"] = f"Cinema Alert <{user}>"
-    msg["To"] = ", ".join(to)
-    msg["Subject"] = subject
-    msg["X-Priority"] = "1"
-    msg["Importance"] = "high"
-    msg.set_content(body)
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as s:
-        s.login(user, pwd)
-        s.send_message(msg)
+NTFY_SERVER = "https://ntfy.sh"
 
 
-def send_ntfy(env, title, body, url=None, urgent=True):
-    topic = env.get("NTFY_TOPIC")
-    if not topic:
-        return False
-    headers = {"Title": title.encode("ascii", "ignore").decode() or "Cinema alert",
-               "Priority": "urgent" if urgent else "default", "Tags": "movie_camera,rotating_light"}
+def _ntfy_post(topic, title, body, url=None, urgent=True, email=None):
+    headers = {"Title": title.encode("ascii", "ignore").decode().strip() or "Cinema alert",
+               "Priority": "urgent" if urgent else "default",
+               "Tags": "movie_camera,rotating_light" if urgent else "movie_camera"}
     if url:
         headers["Click"] = url
-    req = urllib.request.Request(f"https://ntfy.sh/{topic}", data=body.encode("utf-8"), headers=headers)
-    urllib.request.urlopen(req, timeout=20).read()
-    return True
+    if email:
+        headers["Email"] = email
+    req = urllib.request.Request(f"{NTFY_SERVER}/{topic}", data=body.encode("utf-8"), headers=headers)
+    for attempt in range(3):
+        try:
+            urllib.request.urlopen(req, timeout=30).read()
+            return
+        except Exception:
+            if attempt == 2:
+                raise
+            time.sleep(5)
 
 
 def notify(env, subject, body, url=None, urgent=True):
-    """Returns True if at least one channel delivered."""
+    """Email via ntfy.sh's free email forwarding (no password needed), plus an
+    optional phone push if NTFY_TOPIC is set. Returns True if anything was delivered."""
     subject = f"{subject} [{env.get('WATCHER_LABEL', 'PC')}]"
+    emails = [a.strip() for a in env.get("ALERT_EMAIL", "").split(",") if a.strip()]
+    push_topic = env.get("NTFY_TOPIC")
     ok = False
-    try:
-        send_email(env, subject, body)
-        ok = True
-        log(f"EMAIL sent: {subject}")
-    except Exception as e:
-        log(f"EMAIL FAILED: {e}")
-    try:
-        if send_ntfy(env, subject, body, url, urgent):
+    if not emails and not push_topic:
+        log("NOT SENT: no ALERT_EMAIL configured (run setup.py)")
+        return False
+    for addr in emails:
+        try:
+            # Email-only messages go to a random throwaway topic so nobody else sees them.
+            topic = push_topic or f"cinema-alert-{os.urandom(8).hex()}"
+            _ntfy_post(topic, subject, body, url, urgent, email=addr)
             ok = True
-            log("NTFY sent")
-    except Exception as e:
-        log(f"NTFY FAILED: {e}")
+            log(f"EMAIL sent to {addr[:3]}***: {subject}")
+        except Exception as e:
+            log(f"EMAIL FAILED: {e}")
+    if push_topic and not emails:
+        try:
+            _ntfy_post(push_topic, subject, body, url, urgent)
+            ok = True
+            log("PHONE PUSH sent")
+        except Exception as e:
+            log(f"PHONE PUSH FAILED: {e}")
     return ok
 
 
@@ -285,6 +287,7 @@ def run_once():
     env = load_env()
     state = load_json(STATE, {})
     now = time.time()
+    FLAG.unlink(missing_ok=True)
 
     for movie in cfg.get("movies", []):
         for key, src in cfg.get("sources", {}).items():
@@ -309,6 +312,8 @@ def run_once():
                 if due:
                     tag = "" if sent == 0 else f" (reminder {sent})"
                     subject = f"TICKETS OPEN: {movie['title']} @ {src['name']}{tag}"
+                    with FLAG.open("a", encoding="utf-8") as f:
+                        f.write(f"{subject} -> {res['url']}\n")
                     if notify(env, subject, alert_body(movie, src["name"], res), res["url"]):
                         st["alerts_sent"] = sent + 1
                         st["last_alert"] = now

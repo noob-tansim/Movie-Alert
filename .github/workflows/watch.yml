@@ -19,10 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
-      GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
-      GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
-      ALERT_TO: ${{ secrets.ALERT_TO }}
-      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}   # only your address - no password
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}     # optional phone push
       WATCHER_LABEL: cloud
     steps:
       - uses: actions/checkout@v4
@@ -63,3 +61,10 @@ jobs:
         with:
           path: state.json
           key: state-${{ github.run_id }}
+
+      # Backup alert: a failed run makes GitHub email the account owner.
+      - name: TICKETS OPEN - go book now
+        if: ${{ hashFiles('alert.flag') != '' }}
+        run: |
+          while read -r line; do echo "::error title=TICKETS OPEN::$line"; done < alert.flag
+          exit 1

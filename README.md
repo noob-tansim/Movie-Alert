@@ -1,12 +1,17 @@
 # Cinema Alert
 
-Emails you (and optionally pushes a loud phone alert via ntfy) when ticket booking opens.
+Emails you when ticket booking opens. Only your email address is needed, no password: emails are sent by
+ntfy.sh's free email forwarding. Optional loud phone alerts come through the ntfy app.
+Runs on GitHub Actions every ~5 min (even when this PC is off), plus every 3 min on this PC while it's on.
 
 **Watches, every 3 minutes**
 - GRV Cineplex, Rajshahi: https://www.grvcineplex.com/ (the movie's card changes from "Coming Soon"/"Notify Me" to a Book button or a new status)
 - Star Cineplex, all 9 branches incl. Chattogram: `starcineplex.com/movies/<slug>` (the "Bookings open closer to release" message disappears) and `/showtimes` (the movie shows up on the schedule)
 
-**Setup (once):** `python C:\cinema-alert\setup.py`, which asks for your Gmail address and Gmail App Password, then sends a test email.
+**Setup (PC copy):** `python C:\cinema-alert\setup.py`, which asks for your email address and sends a test.
+
+**Setup (GitHub copy):** in the repository, go to Settings → Secrets and variables → Actions and add `ALERT_EMAIL` (and optionally `NTFY_TOPIC`), then Actions → cinema-alert → Run workflow with "test" ticked.
+As a backup, the GitHub run deliberately fails when tickets open, so GitHub also emails the account owner.
 
 **Commands**
 | What | Command |
@@ -23,6 +28,6 @@ Emails you (and optionally pushes a loud phone alert via ntfy) when ticket booki
 ```
 The slug is the last part of the movie's URL on starcineplex.com.
 
-**Alerts:** one email when a source opens, then up to 3 reminders 15 minutes apart. You also get a daily "still watching" email after 10:00 so silence never means the watcher is broken, and a warning if a site can't be read 10 times in a row.
+**Alerts:** check Spam the first time (sender ntfy@ntfy.sh) and mark it "Not spam". One email when a source opens, then up to 3 reminders 15 minutes apart. You also get a daily "still watching" email after 10:00 so silence never means the watcher is broken, and a warning if a site can't be read 10 times in a row.
 
-**Limits:** runs only while this PC is on, awake and online. It doesn't watch Facebook (that needs a login and Facebook blocks automated reading), so turn on "All posts" notifications for facebook.com/grvcineplex yourself.
+**Limits:** the PC copy runs only while this PC is on; the GitHub copy runs anyway, but GitHub's free timer can be 10–30 min late at busy times. It doesn't watch Facebook (that needs a login and Facebook blocks automated reading), so turn on "All posts" notifications for facebook.com/grvcineplex yourself.

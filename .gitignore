@@ -5,3 +5,4 @@ watcher.log
 watcher.log.old
 .lock
 __pycache__/
+alert.flag
