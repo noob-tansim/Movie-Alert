@@ -10,6 +10,7 @@ Run modes:
   python watcher.py              one check (this is what Task Scheduler runs)
   python watcher.py --status     one check, print what it sees, send nothing
   python watcher.py --test       send a test alert to verify email/ntfy
+  python watcher.py --loop 15    keep checking every 3 min for 15 min (GitHub)
 """
 import json
 import os
@@ -252,15 +253,35 @@ def send_push(topic, title, body, url=None, urgent=True):
     _post(f"https://ntfy.sh/{topic}", body.encode("utf-8"), headers)
 
 
+def github_issue(title, body):
+    """Inside GitHub Actions: open an issue that @mentions the repo owner, so
+    GitHub emails them (and pushes to the GitHub mobile app). Very reliable."""
+    tok, repo = os.environ.get("GITHUB_TOKEN"), os.environ.get("GITHUB_REPOSITORY")
+    owner = os.environ.get("GITHUB_REPOSITORY_OWNER", "")
+    if not (tok and repo):
+        return False
+    payload = json.dumps({"title": title[:250], "body": f"@{owner}\n\n{body}"}).encode()
+    _post(f"https://api.github.com/repos/{repo}/issues", payload, {
+        "Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json",
+        "Content-Type": "application/json"})
+    return True
+
+
 def notify(env, subject, body, url=None, urgent=True):
     """Returns True if at least one channel delivered."""
     subject = f"{subject} [{env.get('WATCHER_LABEL', 'PC')}]"
     emails = [a.strip() for a in env.get("ALERT_EMAIL", "").split(",") if a.strip()]
     topic = env.get("NTFY_TOPIC")
-    if not emails and not topic:
+    ok = False
+    try:
+        if github_issue(subject, body):
+            ok = True
+            log(f"GITHUB ISSUE created: {subject}")
+    except Exception as e:
+        log(f"GITHUB ISSUE FAILED: {e}")
+    if not emails and not topic and not ok:
         log("NOT SENT: no ALERT_EMAIL configured (run setup.py)")
         return False
-    ok = False
     for addr in emails:
         try:
             send_email(addr, subject, body)
@@ -296,7 +317,6 @@ def run_once():
     env = load_env()
     state = load_json(STATE, {})
     now = time.time()
-    FLAG.unlink(missing_ok=True)
 
     for movie in cfg.get("movies", []):
         for key, src in cfg.get("sources", {}).items():
@@ -349,8 +369,26 @@ def main():
         log("previous run still active; skipping")
         return 0
     LOCK.write_text(str(os.getpid()))
+    FLAG.unlink(missing_ok=True)
     try:
-        run_once()
+        if "--loop" in sys.argv:
+            # Keep checking for N minutes in one process (used on GitHub, whose
+            # scheduler is often late): python watcher.py --loop 15
+            minutes = float(sys.argv[sys.argv.index("--loop") + 1])
+            every = load_json(CONFIG, {}).get("check_every_minutes", 3) * 60
+            end = time.time() + minutes * 60
+            while True:
+                started = time.time()
+                try:
+                    run_once()
+                except Exception:
+                    log("CHECK ERROR: " + traceback.format_exc())
+                LOCK.write_text(str(os.getpid()))
+                if started + every > end:
+                    break
+                time.sleep(max(0, started + every - time.time()))
+        else:
+            run_once()
     except Exception:
         log("FATAL: " + traceback.format_exc())
     finally:

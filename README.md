@@ -5,7 +5,7 @@ Emails you when ticket booking opens. Only your email address is needed, no pass
 - On GitHub, the run also **opens an issue that @mentions you**, so GitHub itself emails you (and pushes to the GitHub app),
   and the run **fails on purpose**, which makes GitHub email you again.
 - Optional loud phone alerts through the free ntfy app (`NTFY_TOPIC`).
-Runs on GitHub Actions every ~5 min (even when this PC is off), plus every 3 min on this PC while it's on.
+Runs on GitHub Actions (a run starts about every 15 min and checks every 3 min while it runs, even when this PC is off), plus every 3 min on this PC while it's on.
 
 **Watches, every 3 minutes**
 - GRV Cineplex, Rajshahi: https://www.grvcineplex.com/ (the movie's card changes from "Coming Soon"/"Notify Me" to a Book button or a new status)

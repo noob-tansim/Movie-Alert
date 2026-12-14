@@ -2,7 +2,7 @@ name: cinema-alert
 
 on:
   schedule:
-    - cron: "*/5 * * * *"   # every 5 min (GitHub may run it late at busy times)
+    - cron: "*/15 * * * *"  # start a run every 15 min; each run checks every 3 min for 15 min
   workflow_dispatch:         # "Run workflow" button for manual runs / tests
     inputs:
       test:
@@ -22,11 +22,12 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 25
     env:
       ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}   # only your address - no password
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}     # optional phone push
       WATCHER_LABEL: cloud
+      GITHUB_TOKEN: ${{ github.token }}          # lets the watcher open the alert issue
     steps:
       - uses: actions/checkout@v4
 
@@ -54,17 +55,11 @@ jobs:
 
       - name: Send test alert
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.test }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python watcher.py --test || true
-          gh issue create --repo "$GITHUB_REPOSITORY" \
-            --title "TEST: cinema alerts are working" \
-            --body "@${{ github.repository_owner }} this is a test. When tickets open you'll get an issue like this (and an email). You can close this one."
+        run: python watcher.py --test
 
       - name: Check cinemas
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.test) }}
-        run: python watcher.py
+        run: python watcher.py --loop 15
 
       - name: Save watcher state
         if: ${{ always() && hashFiles('state.json') != '' }}
@@ -73,21 +68,10 @@ jobs:
           path: state.json
           key: state-${{ github.run_id }}
 
-      # When tickets open: an issue that @mentions you (GitHub emails + app push),
-      # then a failed run (GitHub emails failed runs too).
+      # Backup: a failed run makes GitHub email you too (the issue was already
+      # opened by the watcher the moment tickets were detected).
       - name: TICKETS OPEN - go book now
         if: ${{ hashFiles('alert.flag') != '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          {
-            echo "@${{ github.repository_owner }} **Tickets look OPEN - book now!**"
-            echo
-            sed 's/^/- /' alert.flag
-            echo
-            echo "- GRV Cineplex: https://www.grvcineplex.com/"
-            echo "- Star Cineplex: https://starcineplex.com/showtimes"
-          } > issue.md
-          gh issue create --repo "$GITHUB_REPOSITORY" --title "TICKETS OPEN: $(head -1 alert.flag | cut -c1-90)" --body-file issue.md || true
           while read -r line; do echo "::error title=TICKETS OPEN::$line"; done < alert.flag
           exit 1

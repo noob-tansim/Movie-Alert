@@ -32,5 +32,6 @@
     }
   },
   "reminder_minutes": 15,
-  "max_reminders": 0
+  "max_reminders": 0,
+  "check_every_minutes": 3
 }
