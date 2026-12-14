@@ -314,44 +314,22 @@ def run_once():
             if STATUS_MODE:
                 continue
 
+            # Alerts are sent ONLY when tickets open: once per cinema, with at
+            # most 3 send attempts in total (a slow email service can still
+            # deliver after a timeout, so unlimited retries could spam you).
             if res["state"] == "open":
-                sent = st.get("alerts_sent", 0)
-                due = sent == 0 or (sent <= cfg.get("max_reminders", 3)
-                                    and now - st.get("last_alert", 0) >= cfg.get("reminder_minutes", 15) * 60)
-                if due:
-                    tag = "" if sent == 0 else f" (reminder {sent})"
-                    subject = f"TICKETS OPEN: {movie['title']} @ {src['name']}{tag}"
-                    with FLAG.open("a", encoding="utf-8") as f:
-                        f.write(f"{subject} -> {res['url']}\n")
+                sent, tries = st.get("alerts_sent", 0), st.get("send_attempts", 0)
+                if sent == 0 and tries < 3:
+                    subject = f"TICKETS OPEN: {movie['title']} @ {src['name']}"
+                    if tries == 0:   # GitHub issue/failed-run email: first time only
+                        with FLAG.open("a", encoding="utf-8") as f:
+                            f.write(f"{subject} -> {res['url']}\n")
+                    st["send_attempts"] = tries + 1
                     if notify(env, subject, alert_body(movie, src["name"], res), res["url"]):
-                        st["alerts_sent"] = sent + 1
+                        st["alerts_sent"] = 1
                         st["last_alert"] = now
-            elif res["state"] == "unknown":
-                st["unknown_streak"] = st.get("unknown_streak", 0) + 1
-                # Repeated failures: warn once, so a broken watcher is never silent.
-                if st["unknown_streak"] == 10 and not st.get("warned_unknown"):
-                    if notify(env, f"Cinema watcher: can't read {src['name']}",
-                              f"The watcher could not read {src['name']} for {movie['title']} "
-                              f"10 times in a row.\nLast detail: {res['detail']}\n"
-                              f"Please check manually: {res['url'] or src.get('url', src.get('base_url'))}",
-                              urgent=False):
-                        st["warned_unknown"] = True
-            if res["state"] != "unknown":
-                st["unknown_streak"] = 0
-                st["warned_unknown"] = False
-            if res["state"] == "closed":
-                st["alerts_sent"] = 0
-
-    # Daily "still alive" email so silence never means "broken".
-    hb_hour = cfg.get("heartbeat_email_hour")
-    today = datetime.now().strftime("%Y-%m-%d")
-    if (not STATUS_MODE and hb_hour is not None and datetime.now().hour >= hb_hour
-            and state.get("_heartbeat") != today):
-        lines = [f"- {k.replace('::', ' / ')}: {v.get('last_state', '?')} ({v.get('last_detail', '')})"
-                 for k, v in state.items() if not k.startswith("_")]
-        if notify(env, "Cinema watcher: still watching (daily check-in)",
-                  "No action needed. Current status:\n\n" + "\n".join(lines), urgent=False):
-            state["_heartbeat"] = today
+            elif res["state"] == "closed":
+                st["alerts_sent"] = st["send_attempts"] = 0
 
     save_json(STATE, state)
 

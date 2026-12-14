@@ -31,6 +31,6 @@ As a backup, the GitHub run deliberately fails when tickets open, so GitHub also
 ```
 The slug is the last part of the movie's URL on starcineplex.com.
 
-**Alerts:** check Spam the first time and mark the email "Not spam". One email when a source opens, then up to 3 reminders 15 minutes apart. You also get a daily "still watching" email after 10:00 so silence never means the watcher is broken, and a warning if a site can't be read 10 times in a row.
+**Alerts:** sent ONLY when tickets open: one email per cinema (at most 3 tries if the email service is slow) plus one GitHub issue that @mentions you. Nothing is sent while tickets are closed. Check Spam the first time and mark it "Not spam".
 
 **Limits:** the PC copy runs only while this PC is on; the GitHub copy runs anyway, but GitHub's free timer can be 10–30 min late at busy times. It doesn't watch Facebook (that needs a login and Facebook blocks automated reading), so turn on "All posts" notifications for facebook.com/grvcineplex yourself.
