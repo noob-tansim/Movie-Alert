@@ -1,0 +1,30 @@
+{
+  "movies": [
+    {
+      "title": "Avengers: Doomsday",
+      "match": ["avengers: doomsday", "avengers doomsday"],
+      "star_cineplex_slug": "avengers-doomsday"
+    }
+  ],
+
+  "sources": {
+    "grv_cineplex": {
+      "enabled": true,
+      "name": "GRV Cineplex (Rajshahi)",
+      "url": "https://www.grvcineplex.com/"
+    },
+    "star_cineplex": {
+      "enabled": true,
+      "name": "Star Cineplex",
+      "base_url": "https://starcineplex.com",
+      "branches_of_interest": [
+        "Bashundhara City", "Shimanto Shambhar", "SKS Tower", "Sony Square",
+        "Bangladesh Military Museum", "Centrepoint", "Bali Arcade", "Finlay Square"
+      ]
+    }
+  },
+
+  "heartbeat_email_hour": 10,
+  "reminder_minutes": 15,
+  "max_reminders": 3
+}

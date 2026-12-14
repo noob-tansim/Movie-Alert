@@ -1,0 +1,7 @@
+.env
+state.json
+state.tmp
+watcher.log
+watcher.log.old
+.lock
+__pycache__/

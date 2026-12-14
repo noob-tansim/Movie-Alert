@@ -1,0 +1,65 @@
+name: cinema-alert
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"   # every 5 min (GitHub may run it late at busy times)
+  workflow_dispatch:         # "Run workflow" button for manual runs / tests
+    inputs:
+      test:
+        description: "Send a test alert instead of checking"
+        type: boolean
+        default: false
+
+concurrency:
+  group: cinema-alert
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+      GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+      ALERT_TO: ${{ secrets.ALERT_TO }}
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      WATCHER_LABEL: cloud
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-v1
+
+      - name: Install Playwright + Chromium
+        run: |
+          pip install --quiet playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Restore watcher state
+        uses: actions/cache/restore@v4
+        with:
+          path: state.json
+          key: state-${{ github.run_id }}
+          restore-keys: state-
+
+      - name: Send test alert
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.test }}
+        run: python watcher.py --test
+
+      - name: Check cinemas
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.test) }}
+        run: python watcher.py
+
+      - name: Save watcher state
+        if: ${{ always() && hashFiles('state.json') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: state.json
+          key: state-${{ github.run_id }}
