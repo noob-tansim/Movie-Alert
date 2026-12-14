@@ -7,9 +7,13 @@ Emails you when ticket booking opens. Only your email address is needed, no pass
 - Optional loud phone alerts through the free ntfy app (`NTFY_TOPIC`).
 Runs on GitHub Actions (a run starts about every 15 min and checks every 3 min while it runs, even when this PC is off), plus every 3 min on this PC while it's on.
 
-**Watches, every 3 minutes**
-- GRV Cineplex, Rajshahi: https://www.grvcineplex.com/ (the movie's card changes from "Coming Soon"/"Notify Me" to a Book button or a new status)
-- Star Cineplex, all 9 branches incl. Chattogram: `starcineplex.com/movies/<slug>` (the "Bookings open closer to release" message disappears) and `/showtimes` (the movie shows up on the schedule)
+**Watches**
+- GRV Cineplex website (Rajshahi), every 3 min: every Doomsday card (2D/3D), alerting when a Book/Buy button or a new status like "Now Showing" appears.
+- Star Cineplex website (all 9 branches incl. Chattogram), every 3 min: alerts when the movie page's "Bookings open closer to release" disappears (double-checked) or the movie shows up with showtimes on `/showtimes`.
+- GRV Cineplex Facebook page, about every 10 min: reads the newest public post without logging in, and alerts once per post that mentions Doomsday AND tickets/booking (English or Bangla).
+  Facebook only shows logged-out visitors the newest post, sometimes shows a login wall (then the check is skipped quietly),
+  and its terms don't allow automated access, so keep the interval long and treat this as a bonus.
+  To add Star Cineplex's Facebook page: put its URL in `config.json` → `star_facebook.url` and set `"enabled": true`.
 
 **Setup (PC copy):** `python C:\cinema-alert\setup.py`, which asks for your email address and sends a test.
 

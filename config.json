@@ -6,7 +6,10 @@
         "avengers: doomsday",
         "avengers doomsday"
       ],
-      "star_cineplex_slug": "avengers-doomsday"
+      "star_cineplex_slug": "avengers-doomsday",
+      "facebook_match": [
+        "doomsday"
+      ]
     }
   ],
   "sources": {
@@ -29,9 +32,22 @@
         "Bali Arcade",
         "Finlay Square"
       ]
+    },
+    "grv_facebook": {
+      "type": "facebook",
+      "enabled": true,
+      "name": "GRV Cineplex Facebook",
+      "url": "https://www.facebook.com/grvcineplex",
+      "min_interval_minutes": 10
+    },
+    "star_facebook": {
+      "type": "facebook",
+      "enabled": false,
+      "name": "Star Cineplex Facebook",
+      "url": "",
+      "min_interval_minutes": 10,
+      "_note": "paste Star Cineplex's Facebook page URL above and set enabled to true"
     }
   },
-  "reminder_minutes": 15,
-  "max_reminders": 0,
   "check_every_minutes": 3
 }

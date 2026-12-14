@@ -2,7 +2,7 @@ name: cinema-alert
 
 on:
   schedule:
-    - cron: "*/15 * * * *"  # start a run every 15 min; each run checks every 3 min for 15 min
+    - cron: "*/15 * * * *"  # start a run every 15 min; each run checks every 3 min for 12 min
   workflow_dispatch:         # "Run workflow" button for manual runs / tests
     inputs:
       test:
@@ -17,7 +17,6 @@ concurrency:
 permissions:
   contents: read
   issues: write     # to open an alert issue that @mentions you -> GitHub emails you
-  actions: write    # to save watcher state between runs
 
 jobs:
   check:
@@ -27,6 +26,7 @@ jobs:
       ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}   # only your address - no password
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}     # optional phone push
       WATCHER_LABEL: cloud
+      TZ: Asia/Dhaka                             # show alert times in Bangladesh time
       GITHUB_TOKEN: ${{ github.token }}          # lets the watcher open the alert issue
     steps:
       - uses: actions/checkout@v4
@@ -42,6 +42,7 @@ jobs:
           key: playwright-${{ runner.os }}-v1
 
       - name: Install Playwright + Chromium
+        continue-on-error: true   # never email you about a setup hiccup
         run: |
           pip install --quiet playwright
           python -m playwright install --with-deps chromium
@@ -59,7 +60,7 @@ jobs:
 
       - name: Check cinemas
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.test) }}
-        run: python watcher.py --loop 15
+        run: python watcher.py --loop 12
 
       - name: Save watcher state
         if: ${{ always() && hashFiles('state.json') != '' }}
