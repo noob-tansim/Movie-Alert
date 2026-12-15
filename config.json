@@ -49,5 +49,6 @@
       "_note": "paste Star Cineplex's Facebook page URL above and set enabled to true"
     }
   },
-  "check_every_minutes": 3
+  "check_every_minutes": 3,
+  "watch_until": "2026-12-31"
 }

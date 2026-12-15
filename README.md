@@ -5,7 +5,9 @@ Emails you when ticket booking opens. Only your email address is needed, no pass
 - On GitHub, the run also **opens an issue that @mentions you**, so GitHub itself emails you (and pushes to the GitHub app),
   and the run **fails on purpose**, which makes GitHub email you again.
 - Optional loud phone alerts through the free ntfy app (`NTFY_TOPIC`).
-Runs on GitHub Actions (a run starts about every 15 min and checks every 3 min while it runs, even when this PC is off), plus every 3 min on this PC while it's on.
+Runs on GitHub Actions continuously, even when this PC is off: each run checks every 3 min for 25 min, then starts the next run itself,
+until `watch_until` in `config.json` (start the chain once with Actions → cinema-alert → Run workflow; stop it by disabling the workflow).
+Plus every 3 min on this PC while it's on.
 
 **Watches**
 - GRV Cineplex website (Rajshahi), every 3 min: every Doomsday card (2D/3D), alerting when a Book/Buy button or a new status like "Now Showing" appears.

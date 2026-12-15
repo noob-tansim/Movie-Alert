@@ -2,7 +2,8 @@ name: cinema-alert
 
 on:
   schedule:
-    - cron: "*/15 * * * *"  # start a run every 15 min; each run checks every 3 min for 12 min
+    - cron: "7 * * * *"     # backup only: GitHub's timer has not been firing for this repo.
+                            # Normally each run starts the next one itself (last step).
   workflow_dispatch:         # "Run workflow" button for manual runs / tests
     inputs:
       test:
@@ -18,11 +19,12 @@ concurrency:
 permissions:
   contents: read
   issues: write     # to open an alert issue that @mentions you -> GitHub emails you
+  actions: write    # to start the next run when this one finishes (the chain)
 
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     env:
       ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}   # only your address - no password
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}     # optional phone push
@@ -61,7 +63,7 @@ jobs:
 
       - name: Check cinemas
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.test) }}
-        run: python watcher.py --loop 12
+        run: python watcher.py --loop 25
 
       - name: Save watcher state
         # Test runs don't save, so they can't overwrite a newer state with an older copy.
@@ -78,3 +80,21 @@ jobs:
         run: |
           while read -r line; do echo "::error title=TICKETS OPEN::$line"; done < alert.flag
           exit 1
+
+      # Keep the checks going: start the next run (unless this was a test, the
+      # run was cancelled, it's past "watch_until" in config.json, or a run is
+      # already waiting). Disable the workflow on GitHub to stop everything.
+      - name: Start the next check
+        if: ${{ !cancelled() && !(github.event_name == 'workflow_dispatch' && inputs.test) }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          until=$(python -c "import json;print(json.load(open('config.json')).get('watch_until',''))")
+          if [ -n "$until" ] && [ "$(date +%F)" \> "$until" ]; then
+            echo "Past watch_until ($until): not starting another run."; exit 0
+          fi
+          waiting=$(gh run list --workflow watch.yml --limit 20 --json status \
+                    -q '[.[] | select(.status=="queued" or .status=="pending" or .status=="waiting" or .status=="requested")] | length')
+          if [ "$waiting" != "0" ]; then echo "A run is already waiting; not starting another."; exit 0; fi
+          gh workflow run watch.yml --ref "${GITHUB_REF_NAME}"
+          echo "Next check started."
